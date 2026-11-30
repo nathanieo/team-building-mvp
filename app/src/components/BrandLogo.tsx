@@ -29,7 +29,7 @@ interface BrandLogoProps {
 /**
  * The CoCongruo mark: three overlapping circles (yellow, black and grey) with a
  * white centre where all three meet, on a white rounded tile so the black
- * circle still shows on the dark headers. Same drawing as public/favicon.svg.
+ * circle still shows on the dark headers.
  */
 export function BrandLogo({ size = 48, className }: BrandLogoProps): ReactElement {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
