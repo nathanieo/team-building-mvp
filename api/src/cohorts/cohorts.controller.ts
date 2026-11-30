@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, UseGuards } from "@nestjs/common";
 import { validateCreateCohortRequest } from "@team-building-mvp/contracts";
-import type { CohortListResponse, CohortResponse, Facilitator } from "@team-building-mvp/contracts";
+import type { ClassStudentsResponse, CohortListResponse, CohortResponse, Facilitator } from "@team-building-mvp/contracts";
 import { CurrentFacilitator, FacilitatorGuard } from "../auth/facilitator.guard.js";
 import { apiError, validationError } from "../http/errors.js";
 import { CohortsService } from "./cohorts.service.js";
@@ -37,5 +37,17 @@ export class CohortsController {
     cohortId: string,
   ): Promise<CohortResponse> {
     return { cohort: await this.cohorts.getForFacilitator(facilitator.id, cohortId) };
+  }
+
+  @Get(":cohortId/students")
+  async students(
+    @CurrentFacilitator() facilitator: Facilitator,
+    @Param(
+      "cohortId",
+      new ParseUUIDPipe({ exceptionFactory: () => apiError(HttpStatus.NOT_FOUND, "Class not found.") }),
+    )
+    cohortId: string,
+  ): Promise<ClassStudentsResponse> {
+    return { students: await this.cohorts.listStudents(facilitator.id, cohortId) };
   }
 }

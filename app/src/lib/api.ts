@@ -106,7 +106,7 @@ export const api = {
   lookupJoinCode: (code: string) => request<JoinClassResponse>(`/join/${encodeURIComponent(code)}`),
   joinClass: (code: string, body: StudentJoinRequest) =>
     request<StudentJoinResponse>(`/join/${encodeURIComponent(code)}`, { method: "POST", body: JSON.stringify(body) }),
-  // The API doesn't have these three endpoints yet; the Students tab is built against them.
+  // The API doesn't have removeStudent or addClassList yet; they need a class-list table.
   removeStudent: (cohortId: string, email: string) =>
     request<ClassStudentsResponse>(
       `/cohorts/${encodeURIComponent(cohortId)}/students/${encodeURIComponent(email)}`,

@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { COHORT_STATUSES } from "@team-building-mvp/contracts";
-import type { CohortStatus, CohortSummary, CreateCohortRequest } from "@team-building-mvp/contracts";
+import type { ClassStudent, CohortStatus, CohortSummary, CreateCohortRequest } from "@team-building-mvp/contracts";
 import { Prisma } from "../generated/prisma/client.js";
 import { apiError } from "../http/errors.js";
 import { PrismaService } from "../prisma/prisma.service.js";
@@ -66,6 +66,28 @@ export class CohortsService {
     if (!cohort) throw apiError(HttpStatus.NOT_FOUND, "Class not found.");
     const completed = await this.completedCounts([cohort.id]);
     return toSummary(cohort, completed.get(cohort.id) ?? 0);
+  }
+
+  /** The class's students, A to Z. 404 for a class owned by someone else. */
+  async listStudents(facilitatorId: string, cohortId: string): Promise<ClassStudent[]> {
+    const cohort = await this.prisma.cohort.findFirst({
+      where: { id: cohortId, facilitatorId },
+      select: {
+        students: {
+          select: { email: true, displayName: true, schoolId: true, completedAt: true },
+          orderBy: { displayName: "asc" },
+        },
+      },
+    });
+    if (!cohort) throw apiError(HttpStatus.NOT_FOUND, "Class not found.");
+
+    return cohort.students.map((student) => ({
+      email: student.email,
+      displayName: student.displayName,
+      studentId: student.schoolId,
+      joined: true,
+      finished: student.completedAt !== null,
+    }));
   }
 
   async create(facilitatorId: string, request: CreateCohortRequest): Promise<CohortSummary> {
