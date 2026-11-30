@@ -137,3 +137,11 @@ export type {
   TeamRole,
   TraitScore,
 } from "./personality.js";
+export { PROJECT_LIMITS, validateSaveProjectRequest } from "./project.js";
+export type {
+  ProjectListResponse,
+  ProjectResponse,
+  ProjectSummary,
+  SaveProjectField,
+  SaveProjectRequest,
+} from "./project.js";
