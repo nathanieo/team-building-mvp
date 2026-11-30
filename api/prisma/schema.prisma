@@ -42,22 +42,23 @@ model FacilitatorSession {
 
 /// One class (cohort) that students join with a code and get placed into teams.
 model Cohort {
-  id            String      @id @default(uuid()) @db.Uuid
-  facilitatorId String      @db.Uuid
-  facilitator   Facilitator @relation(fields: [facilitatorId], references: [id], onDelete: Cascade)
-  name          String      @db.Text
-  term          String?     @db.Text
-  joinCode      String      @unique @db.Text
+  id            String           @id @default(uuid()) @db.Uuid
+  facilitatorId String           @db.Uuid
+  facilitator   Facilitator      @relation(fields: [facilitatorId], references: [id], onDelete: Cascade)
+  name          String           @db.Text
+  term          String?          @db.Text
+  joinCode      String           @unique @db.Text
   /// Smallest team size.
   teamSize      Int
   /// Largest team size; equal to teamSize for a fixed size.
   teamSizeMax   Int
   /// collecting | teams-draft | teams-locked
-  status        String      @default("collecting") @db.Text
-  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+  status        String           @default("collecting") @db.Text
+  createdAt     DateTime         @default(now()) @db.Timestamptz(3)
   students      Student[]
   projects      Project[]
   teams         Team[]
+  classList     ClassListEntry[]
 
   @@index([facilitatorId, createdAt])
   @@map("cohorts")
@@ -141,4 +142,16 @@ model StudentSession {
   @@index([studentId])
   @@index([expiresAt])
   @@map("student_sessions")
+}
+
+/// An email on a teacher's class list. Listed students who haven't joined show as "Not joined".
+model ClassListEntry {
+  id       String   @id @default(uuid()) @db.Uuid
+  cohortId String   @db.Uuid
+  cohort   Cohort   @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  email    String   @db.Text
+  addedAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([cohortId, email])
+  @@map("class_list_entries")
 }

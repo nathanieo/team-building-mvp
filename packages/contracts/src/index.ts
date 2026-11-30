@@ -36,6 +36,7 @@ export {
   normalizeJoinCode,
   parseClassList,
   parseTeamSize,
+  validateAddClassListRequest,
   validateCreateCohortRequest,
 } from "./cohort.js";
 export type {

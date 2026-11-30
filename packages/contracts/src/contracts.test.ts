@@ -7,6 +7,7 @@ import {
   normalizeJoinCode,
   parseClassList,
   parseTeamSize,
+  validateAddClassListRequest,
   validateCreateCohortRequest,
   validateStudentJoinRequest,
   validateStudentLoginRequest,
@@ -192,6 +193,33 @@ describe("parseClassList", () => {
 
   it("reports anything that isn't an email", () => {
     expect(parseClassList("ana@school.edu, Ben Kim")).toEqual({ emails: ["ana@school.edu"], invalid: ["Ben", "Kim"] });
+  });
+});
+
+describe("validateAddClassListRequest", () => {
+  it("lowercases emails and drops duplicates", () => {
+    expect(validateAddClassListRequest({ emails: ["Ana@School.edu", "ana@school.edu", " ben@school.edu "] })).toEqual({
+      ok: true,
+      value: { emails: ["ana@school.edu", "ben@school.edu"] },
+    });
+  });
+
+  it("rejects an empty list, a non-list and anything that isn't an email", () => {
+    expect(validateAddClassListRequest({ emails: [] }).ok).toBe(false);
+    expect(validateAddClassListRequest({ emails: "ana@school.edu" }).ok).toBe(false);
+    expect(validateAddClassListRequest({ emails: ["ana@school.edu", "hello"] })).toEqual({
+      ok: false,
+      errors: { emails: "hello isn't a valid email." },
+    });
+    expect(validateAddClassListRequest({ emails: [42] })).toEqual({
+      ok: false,
+      errors: { emails: "A blank entry isn't a valid email." },
+    });
+  });
+
+  it("caps a single paste at the class-list limit", () => {
+    const emails = Array.from({ length: 501 }, (_, index) => `student${index}@school.edu`);
+    expect(validateAddClassListRequest({ emails }).ok).toBe(false);
   });
 });
 

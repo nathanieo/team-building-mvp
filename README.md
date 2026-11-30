@@ -20,7 +20,7 @@ An MVP for forming fair, explainable student teams in a class. It uses the same 
 **Facilitators**
 
 - `/login` lets facilitators log in with a username or email, and `/signup` (linked from "Join CoCongruo") creates an account. "Forgot password?" opens `/forgot-password`, which collects an email but can't send reset emails yet (no email service or reset endpoint). Passwords are hashed with scrypt, sessions use an HttpOnly cookie that is stored hashed in Postgres, and repeated failed logins are rate-limited. The Google, Apple and Microsoft buttons are placeholders until single sign-on is connected.
-- `/dashboard` greets the facilitator in a header with a "+ New class" button (team size can be fixed, e.g. 4, or a range like 3-4), then shows one card per class with its join code, questionnaire progress and a one-line next step. Clicking a card slides out a class panel with Students, Projects and Teams tabs. The Students tab lists everyone who has joined, A to Z, with their student ID and whether they've finished both questionnaires (joined / not joined, with a filter). Pasting a class list and removing a student are built against API endpoints that do not exist yet (see the API table). Projects and Teams are placeholders.
+- `/dashboard` greets the facilitator in a header with a "+ New class" button (team size can be fixed, e.g. 4, or a range like 3-4), then shows one card per class with its join code, questionnaire progress and a one-line next step. Clicking a card slides out a class panel with Students, Projects and Teams tabs. The Students tab shows everyone on the class list plus anyone who joined with the code: joined students with their student ID and whether they've finished both questionnaires, and listed emails that haven't joined yet (with a joined / not joined filter). The facilitator can paste a class list (emails are matched to students when they join) and remove a student, which also deletes a joined student's answers. Projects and Teams are placeholders.
 - **New class** creates a class with a name, term and team size, and generates a 6-character join code without look-alike characters (no 0/O, 1/I/L).
 
 ## MVP roadmap
@@ -31,8 +31,7 @@ An MVP for forming fair, explainable student teams in a class. It uses the same 
    - ✅ Join a class with its code, name, student ID and school email
    - ✅ Student log in, home page and log out
    - ✅ Both questionnaires saved answer by answer, with resume, and finished students counted on the dashboard
-   - ✅ The facilitator's Students tab lists who has joined and who has finished
-   - ⬜ Paste a class list and remove a student (needs a class-list table)
+   - ✅ The facilitator's Students tab: who has joined and finished, paste a class list, remove a student
    - ⬜ Automated tests for the student routes
 4. ⬜ "Form teams": rule-based matching on skills coverage, conscientiousness balance and project preferences
 5. ⬜ Review and swap, lock, export CSV
@@ -47,6 +46,7 @@ facilitators ──< facilitator_sessions
      │
      └──< cohorts ──< students ──< answers
              │            └─────< student_sessions
+             ├──< class_list_entries
              ├──< projects
              └──< teams
 ```
@@ -59,6 +59,7 @@ facilitators ──< facilitator_sessions
 | `facilitator_sessions` | A teacher login | Only a SHA-256 hash of the cookie token is stored |
 | `cohorts` | A class | Unique 6-character join code |
 | `students` | A student in one class (name, email, school ID) | An email or school ID can join each class once. A student in two classes has two rows |
+| `class_list_entries` | An email on a teacher's class list | Each email once per class. Matched to `students` by email, so listed students who haven't joined show as "Not joined" |
 | `student_sessions` | A student login | Only the token's hash is stored; lasts 30 days |
 | `answers` | One student's answer to one question | One answer per student per question. `value` is JSON: a number 1–5, or a list of project IDs |
 | `projects` | A project in a class | |
@@ -151,8 +152,9 @@ Teachers and students have separate cookies: **teacher** is `tb_session` and **s
 | GET | `/cohorts` | teacher | The facilitator's classes, with counts |
 | POST | `/cohorts` | teacher | `{ name, term, teamSize, teamSizeMax? }` → new class with a join code. `teamSizeMax` defaults to `teamSize`; a range is stored smallest first |
 | GET | `/cohorts/:id` | teacher | One class (404 if it belongs to someone else) |
-| GET | `/cohorts/:id/students` | teacher | The class's students, A to Z: email, name, student ID, joined and finished. 404 for a class that isn't yours |
-| POST / DELETE | `/cohorts/:id/class-list`, `/cohorts/:id/students/:email` | teacher | **Not built yet.** Planned endpoints the Students tab calls: add emails to the class list, remove a student. Need a class-list table |
+| GET | `/cohorts/:id/students` | teacher | Joined students A to Z (email, name, student ID, finished), then class-list emails that haven't joined. 404 for a class that isn't yours |
+| POST | `/cohorts/:id/class-list` | teacher | `{ emails }` (1–500) → adds them to the class list, skipping ones already on it; returns the updated student list |
+| DELETE | `/cohorts/:id/students/:email` | teacher | Takes the email off the class list and deletes the student (with their answers and logins) if they joined; returns the updated list. 404 if the email isn't in the class |
 | GET | `/join/:code` | none | Looks up a class by its join code → `{ cohort: { name, term } }`. Lowercase and dashes are fine. 404 if no class has it |
 | POST | `/join/:code` | none | `{ displayName, studentId, email }` → creates the student and sets the student cookie. 400 with a field error if that email or student ID has already joined the class |
 | POST | `/student/login` | none | `{ email }` → sets the student cookie and returns the same data as `/student/me`. 400 if no student has that email |

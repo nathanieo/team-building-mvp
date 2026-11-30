@@ -1,3 +1,4 @@
+import { emailError, normalizeEmail } from "./auth.js";
 import { isRecord, readString } from "./validation.js";
 import type { FieldErrors, Validation } from "./validation.js";
 
@@ -145,6 +146,26 @@ export function parseClassList(text: string): { emails: string[]; invalid: strin
     }
   }
   return { emails, invalid };
+}
+
+/** Checks a pasted class list: 1 to 500 valid emails, lowercased, duplicates dropped. */
+export function validateAddClassListRequest(body: unknown): Validation<AddClassListRequest, "emails"> {
+  const raw = isRecord(body) ? body.emails : undefined;
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return { ok: false, errors: { emails: "Paste at least one student email." } };
+  }
+  if (raw.length > CLASS_LIST_LIMITS.maximumEmails) {
+    return { ok: false, errors: { emails: `Add up to ${CLASS_LIST_LIMITS.maximumEmails} emails at a time.` } };
+  }
+  const emails = new Set<string>();
+  for (const item of raw) {
+    const email = normalizeEmail(typeof item === "string" ? item : "");
+    if (emailError(email)) {
+      return { ok: false, errors: { emails: `${email || "A blank entry"} isn't a valid email.` } };
+    }
+    emails.add(email);
+  }
+  return { ok: true, value: { emails: [...emails] } };
 }
 
 export type CreateCohortField = "name" | "term" | "teamSize";

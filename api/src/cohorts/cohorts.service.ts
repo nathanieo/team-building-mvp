@@ -68,7 +68,7 @@ export class CohortsService {
     return toSummary(cohort, completed.get(cohort.id) ?? 0);
   }
 
-  /** The class's students, A to Z. 404 for a class owned by someone else. */
+  /** Joined students A to Z, then listed emails that haven't joined. 404 for a class owned by someone else. */
   async listStudents(facilitatorId: string, cohortId: string): Promise<ClassStudent[]> {
     const cohort = await this.prisma.cohort.findFirst({
       where: { id: cohortId, facilitatorId },
@@ -77,17 +77,53 @@ export class CohortsService {
           select: { email: true, displayName: true, schoolId: true, completedAt: true },
           orderBy: { displayName: "asc" },
         },
+        classList: { select: { email: true }, orderBy: { email: "asc" } },
       },
     });
     if (!cohort) throw apiError(HttpStatus.NOT_FOUND, "Class not found.");
 
-    return cohort.students.map((student) => ({
+    const joined: ClassStudent[] = cohort.students.map((student) => ({
       email: student.email,
       displayName: student.displayName,
       studentId: student.schoolId,
       joined: true,
       finished: student.completedAt !== null,
     }));
+    const joinedEmails = new Set(cohort.students.map((student) => student.email));
+    const notJoined: ClassStudent[] = cohort.classList
+      .filter((entry) => !joinedEmails.has(entry.email))
+      .map((entry) => ({ email: entry.email, displayName: null, studentId: null, joined: false, finished: false }));
+
+    return [...joined, ...notJoined];
+  }
+
+  /** Throws 404 unless this facilitator owns the class. */
+  private async assertOwnsCohort(facilitatorId: string, cohortId: string): Promise<void> {
+    const cohort = await this.prisma.cohort.findFirst({ where: { id: cohortId, facilitatorId }, select: { id: true } });
+    if (!cohort) throw apiError(HttpStatus.NOT_FOUND, "Class not found.");
+  }
+
+  /** Adds emails to the class list; ones already on it are skipped. */
+  async addToClassList(facilitatorId: string, cohortId: string, emails: string[]): Promise<ClassStudent[]> {
+    await this.assertOwnsCohort(facilitatorId, cohortId);
+    await this.prisma.classListEntry.createMany({
+      data: emails.map((email) => ({ cohortId, email })),
+      skipDuplicates: true,
+    });
+    return this.listStudents(facilitatorId, cohortId);
+  }
+
+  /** Takes the email off the class list and, if they joined, deletes the student with their answers and logins. */
+  async removeStudent(facilitatorId: string, cohortId: string, email: string): Promise<ClassStudent[]> {
+    await this.assertOwnsCohort(facilitatorId, cohortId);
+    const [listed, joined] = await this.prisma.$transaction([
+      this.prisma.classListEntry.deleteMany({ where: { cohortId, email } }),
+      this.prisma.student.deleteMany({ where: { cohortId, email } }),
+    ]);
+    if (listed.count === 0 && joined.count === 0) {
+      throw apiError(HttpStatus.NOT_FOUND, "That student isn't in this class.");
+    }
+    return this.listStudents(facilitatorId, cohortId);
   }
 
   async create(facilitatorId: string, request: CreateCohortRequest): Promise<CohortSummary> {
